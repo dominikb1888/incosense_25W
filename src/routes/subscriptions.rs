@@ -1,137 +1,18 @@
 use axum::{extract::State, response::IntoResponse};
 use hyper::StatusCode;
+use sqlx::PgPool;
 use sqlx::postgres::PgDatabaseError;
-use unicode_segmentation::UnicodeSegmentation;
 
+use crate::domain::Subscriber;
 use crate::routes::AppState;
 use crate::strict_form::StrictForm;
-
-use serde::{Deserialize, Serialize};
-use std::convert::TryFrom;
-
-// ===============================
-// Subscriber main struct
-// ===============================
-
-#[derive(Debug, Deserialize)]
-pub struct Subscriber {
-    pub name: SubscriberName,
-    pub email: SubscriberEmail,
-}
-
-// ===============================
-// SubscriberName
-// ===============================
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(try_from = "String")]
-pub struct SubscriberName {
-    name: String,
-}
-
-impl SubscriberName {
-    pub fn as_str(&self) -> &str {
-        &self.name
-    }
-
-    pub fn len(&self) -> usize {
-        self.name.graphemes(true).count()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.name.trim().is_empty()
-    }
-}
-
-impl TryFrom<String> for SubscriberName {
-    type Error = String;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        let length = value.chars().count();
-
-        if length == 0 {
-            return Err("Name cannot be empty".into());
-        }
-
-        if length > 255 {
-            return Err("Name is too long (maximum 255 characters)".into());
-        }
-
-        if value.contains('<') || value.contains('>') {
-            return Err("Name contains markup: potential XSS attack".into());
-        }
-
-        if value.contains(';') || value.contains("--") || value.contains("/*") {
-            return Err("Name contains forbidden characters".into());
-        }
-
-        Ok(Self { name: value })
-    }
-}
-
-// ===============================
-// SubscriberEmail
-// ===============================
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(try_from = "String")]
-pub struct SubscriberEmail {
-    pub email: String,
-}
-
-impl SubscriberEmail {
-    pub fn as_str(&self) -> &str {
-        &self.email
-    }
-
-    pub fn domain(&self) -> Option<&str> {
-        self.email.split('@').nth(1)
-    }
-}
-
-impl TryFrom<String> for SubscriberEmail {
-    type Error = String;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        if value.len() == 0 {
-            return Err("Email cannot be empty".into());
-        }
-
-        if value.len() > 255 {
-            return Err("Email is too long (maximum 255 characters)".into());
-        }
-
-        // Minimal but effective validation
-        if !value.contains('@') {
-            return Err("Email must contain '@'".into());
-        }
-
-        let parts: Vec<&str> = value.split('@').collect();
-        if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
-            return Err("Invalid email format".into());
-        }
-
-        Ok(Self { email: value })
-    }
-}
 
 pub async fn post_subscriber(
     State(state): State<AppState>,
     StrictForm(formdata): StrictForm<Subscriber>,
 ) -> impl IntoResponse {
-    let status = match sqlx::query!(
-        r#"
-            INSERT INTO subscriptions (id, email, name, subscribed_at)
-            VALUES ($1, $2, $3, $4)
-        "#,
-        uuid::Uuid::new_v4(),
-        formdata.email.email,
-        formdata.name.name,
-        chrono::Utc::now()
-    )
-    .execute(&state.db)
-    .await
-    {
+    // Handle Database Query
+    let status = match insert_subscriber(&formdata, state.db).await {
         Ok(_) => StatusCode::CREATED,
 
         Err(sqlx::Error::Database(db_err)) => {
@@ -149,5 +30,54 @@ pub async fn post_subscriber(
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
 
+    // Send the confirmation Email
+    if status == StatusCode::CREATED {
+        // Assume that new subscriber has been created in the database
+        // Status field is set to PendingConfirmation by default
+        // Hence we send an email with a time-based token and a link allowing the user to confirm
+        // their email address
+        // This way we confirm a valid subscription to our newsletter
+        let token = ""; // TODO
+        let confirmation_url = format!(
+            "http://localhost:{}/confirm_subscription/{}",
+            state.application_port, token
+        );
+
+        let result = match state
+            .email
+            .send_email(
+                formdata.email,
+                "Please confirm your subscription".to_string(),
+                confirmation_url.clone(),
+                confirmation_url,
+                state.email.token.clone(),
+            )
+            .await
+        {
+            Ok(response) => format!("Email {}", response.message_ID),
+            Err(e) => format!("{}", e),
+        };
+
+        return (status, result);
+    }
+
     (status, "".to_string())
+}
+
+async fn insert_subscriber(subscriber: &Subscriber, db: PgPool) -> Result<(), sqlx::Error> {
+    let _ = sqlx::query(
+        r#"
+    INSERT INTO subscriptions (id, email, name, subscribed_at, confirmation_status)
+    VALUES ($1, $2, $3, $4, $5)
+    "#,
+    )
+    .bind(uuid::Uuid::new_v4())
+    .bind(subscriber.email.email.clone())
+    .bind(subscriber.name.name.clone())
+    .bind(chrono::Utc::now())
+    .bind(false)
+    .execute(&db)
+    .await;
+
+    Ok(())
 }

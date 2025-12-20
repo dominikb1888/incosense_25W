@@ -13,10 +13,12 @@ pub async fn run(
     bind_addr: Option<SocketAddr>,
     connection_pool: PgPool,
     email_service: EmailClient,
+    application_port: u16,
 ) -> std::io::Result<()> {
     let app_state = AppState {
         db: connection_pool,
         email: email_service,
+        application_port: application_port,
     };
     let app = build_router(app_state);
 

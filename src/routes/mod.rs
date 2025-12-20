@@ -25,6 +25,7 @@ use crate::email_client::EmailClient;
 pub struct AppState {
     pub db: PgPool,
     pub email: EmailClient,
+    pub application_port: u16,
 }
 
 /// Create a span for every request, including method, path, and client IP

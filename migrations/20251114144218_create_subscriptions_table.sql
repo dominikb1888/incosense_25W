@@ -4,5 +4,6 @@ CREATE TABLE subscriptions(
   PRIMARY KEY (id),
   email VARCHAR(255) NOT NULL UNIQUE,
   name VARCHAR(255) NOT NULL,
-  subscribed_at timestamptz NOT NULL
+  subscribed_at timestamptz NOT NULL,
+  confirmation_status boolean
 );

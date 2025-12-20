@@ -3,8 +3,9 @@ use sqlx::PgPool;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
+use incosense::domain::SubscriberEmail;
 use incosense::email_client::EmailClient;
-use incosense::routes::{AppState, build_router, subscriptions::SubscriberEmail};
+use incosense::routes::{AppState, build_router};
 
 #[tokio::test]
 async fn healthcheck_works() {
@@ -252,6 +253,7 @@ pub async fn spawn_app() -> (String, JoinHandle<()>, PgPool) {
     let app = build_router(AppState {
         db: connection_pool.clone(),
         email: email_client.clone(),
+        application_port: port,
     });
 
     let server_handle = tokio::spawn(async move {

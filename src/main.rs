@@ -34,6 +34,9 @@ async fn main() -> std::io::Result<()> {
         url: configuration.email_settings.service_url,
         token: configuration.email_settings.api_token,
     };
+
+    let application_port = &configuration.application_port;
+
     // Run pending migrations automatically
     MIGRATOR
         .run(&connection_pool)
@@ -41,6 +44,12 @@ async fn main() -> std::io::Result<()> {
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
     let bind_addr: SocketAddr = ([0, 0, 0, 0], configuration.application_port).into();
-    run(Some(bind_addr), connection_pool, email_client).await?;
+    run(
+        Some(bind_addr),
+        connection_pool,
+        email_client,
+        *application_port,
+    )
+    .await?;
     Ok(())
 }

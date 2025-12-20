@@ -1,5 +1,5 @@
 //! src/configuration.rs
-use crate::routes::subscriptions::SubscriberEmail;
+use crate::domain::SubscriberEmail;
 use serde::{Deserialize, Serialize};
 use std::env;
 

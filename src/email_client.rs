@@ -1,13 +1,26 @@
 //! src/email_client.rs
-use crate::routes::subscriptions::SubscriberEmail;
+use crate::domain::SubscriberEmail;
+use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
 use reqwest::Client;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct EmailClient {
     pub sender: SubscriberEmail,
     pub url: String,
     pub token: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct EmailResponse {
+    error_code: u8,
+    message: String,
+    pub message_ID: Uuid,
+    submitted_at: DateTime<Utc>,
+    to: SubscriberEmail,
 }
 
 impl EmailClient {
@@ -17,34 +30,42 @@ impl EmailClient {
         subject: String,
         html_content: String,
         text_content: String,
-    ) -> Result<(), String> {
+        token: String,
+    ) -> Result<EmailResponse> {
         let client = Client::new();
 
         let payload = SendEmailRequest {
-            from: self.sender.clone(),
-            to: recipient.clone(),
-            subject: subject.clone(),
-            html_body: html_content.clone(),
-            text_body: text_content.clone(),
+            from: self.sender.email.clone(),
+            to: recipient.email.clone(),
+            subject,
+            html_body: html_content,
+            text_body: text_content,
         };
-        let res = client
-            .post(self.url.clone()) // TODO: load from config
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json")
-            .header("X-Postmark-Server-Token", self.token.clone()) // TODO: load
-            // from config
+        println!("{:?}", &payload);
+        let response = client
+            .post(&self.url)
+            .header("X-Postmark-Server-Token", token)
             .json(&payload)
             .send()
-            .await;
+            .await?;
 
-        Ok(())
+        let status = response.status();
+        let body = response.text().await?;
+
+        if !status.is_success() {
+            anyhow::bail!("Email API error {status}: {body}");
+        }
+
+        let parsed = serde_json::from_str::<EmailResponse>(&body)?;
+        Ok(parsed)
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "PascalCase")]
 struct SendEmailRequest {
-    from: SubscriberEmail,
-    to: SubscriberEmail,
+    from: String,
+    to: String,
     subject: String,
     html_body: String,
     text_body: String,

@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.100"
 axum = { version = "0.8.6", features = ["macros"] }
-chrono = "0.4.42"
+chrono = { version = "0.4.42", features = ["libc", "serde"] }
 config = "0.15.19"
 hyper = "1.7.0"
 reqwest = { version = "0.12.24", features = ["json"] }
@@ -18,7 +18,7 @@ tower-http = { version = "0.6.6", features = ["trace", "request-id"] }
 tracing = { version = "0.1.41", features = ["log"] }
 tracing-subscriber = { version = "0.3.20", features = ["chrono", "fmt", "env-filter", "json", "local-time", "serde", "serde_json", "time", "tracing", "tracing-serde"] }
 unicode-segmentation = "1.12.0"
-uuid = { version = "1.18.1", features = ["v4"] }
+uuid = { version = "1.18.1", features = ["serde", "v4"] }
 
 [dependencies.sqlx]
 version = "0.8.6"
